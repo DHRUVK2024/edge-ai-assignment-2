@@ -1,11 +1,10 @@
-
 import numpy as np
 from team_audio import get_clip
 from board_link import Board
 
 TEAM = 8
 FS = 16000
-SPEEDS = [4, 4.5, 5, 5.5, 6]
+SPEEDS = [1, 2, 2.5, 2.75, 3, 4, 0]
 
 audio = np.concatenate([
     get_clip(TEAM, i, fs=FS, antialias=True)
@@ -15,17 +14,21 @@ audio = np.concatenate([
 samples = np.round(audio * 32767).astype("<i2")
 payload = samples.tobytes()
 
-expected_indices = np.arange(249) * 320
-successful_speeds = []
+successful_results = []
 
-board = Board("COM12", 921600)
+board = Board("COM11", 921600)
 
 try:
     print("===== MAXIMUM ZERO-LOSS SPEED TEST =====")
+    print("Port: COM11 (UART)")
+    print("Baud rate: 921600")
+    print("Features: OFF")
 
     for speed in SPEEDS:
 
-        print(f"\n===== SPEED: {speed}x =====")
+        speed_label = "Unlimited" if speed == 0 else f"{speed}x"
+
+        print(f"\n===== SPEED: {speed_label} =====")
 
         result = board.stream(
             payload,
@@ -36,7 +39,7 @@ try:
             nfft=512,
             mels=40,
             mfcc=0,
-            feat=True,
+            feat=False,
             store="none",
             speed=speed,
             samples_per_packet=320
@@ -50,16 +53,11 @@ try:
         print("Return CRC errors:", result["bad_crc_back"])
 
         throughput = len(payload) / result["send_seconds"]
+        actual_speed = throughput / (FS * 2)
 
         print(f"Throughput: {throughput:.2f} bytes/sec")
+        print(f"Actual streaming speed: {actual_speed:.2f}x")
         print("Board summary:", summary)
-
-        aligned = np.array_equal(
-            result["first_sample"],
-            expected_indices
-        )
-
-        print("Correct frame alignment:", aligned)
 
         if summary is None:
             print("FAIL: Board summary missing")
@@ -75,19 +73,28 @@ try:
             and summary["uart_errors"] == 0
             and result["lost_features"] == 0
             and result["bad_crc_back"] == 0
-            and aligned
+            and len(result["features"]) == 0
         ):
             print("PASS: Zero-loss streaming")
-            successful_speeds.append(speed)
+
+            successful_results.append(
+                (speed_label, throughput, actual_speed)
+            )
+
         else:
             print("FAIL: Streaming errors detected")
             break
 
     print("\n===== FINAL RESULT =====")
 
-    if successful_speeds:
-        print("Highest verified zero-loss speed:",
-              max(successful_speeds), "x")
+    if successful_results:
+
+        best = max(successful_results, key=lambda x: x[1])
+
+        print("Best speed setting:", best[0])
+        print(f"Maximum throughput: {best[1]:.2f} bytes/sec")
+        print(f"Maximum actual speed: {best[2]:.2f}x")
+
     else:
         print("No successful speed found")
 
