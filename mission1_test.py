@@ -1,27 +1,25 @@
-
 import numpy as np
 from board_link import Board
 
 # Audio settings
 fs = 16000
-duration = 1
+duration = 5
 
-# Generate 1 second of silent audio (int16)
-samples = np.zeros(fs * duration, dtype="<i2")
+# Generate 5 seconds of silent audio (float32)
+samples = np.zeros(fs * duration, dtype="<f4")
 payload = samples.tobytes()
 
-# Connect to ESP32 using native USB
-board = Board("COM11", 921600)
+# Connect to ESP32 using UART
+board = Board("COM12",921600)
 
 try:
     result = board.stream(
         payload,
         fs=fs,
-        fmt="i16",
-        mels=10,
-        feat=True,
+        fmt="f32",
+        feat=False,
         store="none",
-        speed=0.25,
+        speed=1.0,
         samples_per_packet=320
     )
 
