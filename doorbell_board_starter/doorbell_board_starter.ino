@@ -58,6 +58,7 @@ static void freeStore() { free(storeBuf); storeBuf = nullptr; storeCap = storeLe
 static FeaturePipeline feat;
 static float *fbuf = nullptr; static int fcount = 0;   // window being filled
 static float *fout = nullptr;
+static uint32_t packetSamples = 0, packetStart = 0, nextStart = 0;
 struct Stats {
   uint32_t framesOk, badCrc, badLen, seqGaps, dup, samples, storeFull, featSent;
   uint32_t maxUs, uartOverflow; uint64_t sumUs; uint32_t t0, tLast; int32_t lastSeq;
@@ -82,19 +83,23 @@ static void pushSamples(Stream &s, const uint8_t *p, size_t nbytes) {
     else if (fmtBytes == 2) { int16_t q; memcpy(&q, p + 2 * i, 2); x = q * qmaxInv * scale; }
     else x = (int8_t)p[i] * qmaxInv * scale;
     if (!featOn) continue;
+    uint32_t pos = packetStart + i;
+    if (pos < nextStart) continue;
     fbuf[fcount++] = x;
     if (fcount == feat.c.win) {
       uint32_t t = micros();
       feat.compute(fbuf, fout);
       uint32_t us = micros() - t;
       st.maxUs = max(st.maxUs, us); st.sumUs += us;
-      uint32_t first = st.samples + i + 1 - feat.c.win;   // index of the frame's first sample
-      uint32_t frameNo = st.featSent++;
+      uint32_t first = pos + 1 - feat.c.win;   // index of the frame's first sample
+      uint32_t frameNo = first / feat.c.hop;
+      st.featSent++;
       static uint8_t pay[8 + 4 * 128];                     // first_sample, compute_us, features
       memcpy(pay, &first, 4); memcpy(pay + 4, &us, 4); memcpy(pay + 8, fout, 4 * feat.outSize());
       sendFrame(s, 'F', frameNo, pay, 8 + 4 * feat.outSize());
       memmove(fbuf, fbuf + feat.c.hop, sizeof(float) * (feat.c.win - feat.c.hop));
       fcount -= feat.c.hop;
+      nextStart += feat.c.hop;
     }
   }
   st.samples += n;
@@ -140,6 +145,7 @@ static void runStream(Stream &s, const char *line) {
   if (!feat.begin(c)) { s.printf("ERR feature settings (nfft power of 2, win<=nfft, mels<=128, mfcc<=mels)\n"); return; }
   fbuf = (float *)malloc(sizeof(float) * c.win); fout = (float *)malloc(sizeof(float) * feat.outSize());
   fcount = 0;
+  packetSamples = packetStart = nextStart = 0;
 
   char where[8] = "none"; size_t want = 0;
   kv(line, "store", where, sizeof where);
@@ -191,10 +197,18 @@ static void runStream(Stream &s, const char *line) {
     char type = buf[2]; have = 0;
     if (crc32(buf + 2, 7 + len) != crc) { st.badCrc++; continue; }
     if ((int32_t)seq <= st.lastSeq) { st.dup++; continue; }
-    if (st.lastSeq >= 0 && (int32_t)seq != st.lastSeq + 1) st.seqGaps += seq - st.lastSeq - 1;
+    uint32_t gap = seq - (uint32_t)(st.lastSeq + 1);
+    st.seqGaps += gap;
     st.lastSeq = seq; st.framesOk++; st.tLast = millis();
     if (type == 'E') { finishStream(s, "end"); return; }
     if (type != 'D') continue;
+    if (!packetSamples) packetSamples = len / fmtBytes;
+    packetStart = seq * packetSamples;
+    if (gap && featOn) {
+      // Discard windows spanning missing audio; resume on the original hop grid.
+      fcount = 0;
+      nextStart = ((packetStart + c.hop - 1) / c.hop) * c.hop;
+    }
     if (storeBuf) {
       size_t room = storeCap - storeLen, k = len < room ? len : room;
       memcpy(storeBuf + storeLen, buf + 9, k); storeLen += k;
