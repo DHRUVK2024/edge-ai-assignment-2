@@ -1,10 +1,33 @@
-
+import zlib
 from board_link import Board
 
 EXPECTED_CRC = 0xe1b87b0f
 EXPECTED_BYTES = 4608000
 
-board = Board("COM12", 921600, timeout=60)
+board = Board("COM11", 921600, timeout=120)
+
+
+def verify_dump(board):
+    print("\n===== FULL FLASH DUMP VERIFICATION =====")
+    print("Downloading recording... Please wait.")
+
+    data = board.dump("flash")
+
+    actual_bytes = len(data)
+    actual_crc = zlib.crc32(data)
+
+    print("Expected bytes:", EXPECTED_BYTES)
+    print("Actual bytes:", actual_bytes)
+
+    print("Expected CRC:", f"{EXPECTED_CRC:08x}")
+    print("Actual CRC:", f"{actual_crc:08x}")
+
+    if (actual_bytes == EXPECTED_BYTES
+            and actual_crc == EXPECTED_CRC):
+        print("\nSUCCESS: Full flash dump verified!")
+    else:
+        print("\nFAILED: Flash dump mismatch!")
+
 
 try:
     print("===== BOARD INFORMATION =====")
@@ -25,6 +48,8 @@ try:
         print("\nSUCCESS: Dataset survived power cycle!")
     else:
         print("\nFAILED: Data mismatch!")
+
+    verify_dump(board)
 
 finally:
     board.close()
