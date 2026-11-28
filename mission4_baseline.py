@@ -1,30 +1,45 @@
-
 import numpy as np
 from team_audio import get_clip
 from board_link import Board
 
 TEAM = 8
 FS = 16000
+TOTAL_CLIPS = 144
+WIN = 480
+HOP = 320
 
-# Generate five seconds of audio
+# Generate all 144 seconds of audio
 audio = np.concatenate([
     get_clip(TEAM, i, fs=FS, antialias=True)
-    for i in range(5)
+    for i in range(TOTAL_CLIPS)
 ])
 
 samples = np.round(audio * 32767).astype("<i2")
+payload = samples.tobytes()
 
-board = Board("COM12", 921600)
+expected_packets = (len(samples) + 319) // 320
+expected_frames = 1 + (len(samples) - WIN) // HOP
+expected_indices = np.arange(expected_frames) * HOP
+
+board = Board("COM12", 921600, timeout=120)
 
 try:
-    print("===== MISSION 4: BASELINE TEST =====")
+    print("===== MISSION 4: FULL BASELINE TEST =====")
+    print("Total clips:", TOTAL_CLIPS)
+    print("Audio duration:", len(samples) / FS)
+    print("Total samples:", len(samples))
+    print("Payload bytes:", len(payload))
+    print("Predicted packets:", expected_packets)
+    print("Predicted features:", expected_frames)
+
+    print("\nStreaming all 144 clips... Please wait.")
 
     result = board.stream(
-        samples.tobytes(),
+        payload,
         fs=FS,
         fmt="i16",
-        win=480,
-        hop=320,
+        win=WIN,
+        hop=HOP,
         nfft=512,
         mels=40,
         mfcc=0,
@@ -35,25 +50,63 @@ try:
         skip=()
     )
 
+    summary = result["board"]
+    features = result["features"]
+
     print("\n===== STREAM RESULTS =====")
-    print("Total samples:", len(samples))
     print("Packets sent:", result["packets_sent"])
-    print("Expected features:", result["expected_features"])
-    print("Received features:", len(result["features"]))
+    print("Expected features:", expected_frames)
+    print("Received features:", len(features))
     print("Lost features:", result["lost_features"])
     print("Return CRC errors:", result["bad_crc_back"])
+    print("Feature matrix shape:", features.shape)
 
     print("\n===== BOARD SUMMARY =====")
-    print(result["board"])
+    print(summary)
 
     print("\n===== FRAME INDICES =====")
     print("First 10:", result["first_sample"][:10])
     print("Last 10:", result["first_sample"][-10:])
 
-    np.save(
-        "mission4_baseline_indices.npy",
-        result["first_sample"]
+    aligned = np.array_equal(
+        result["first_sample"],
+        expected_indices
     )
+
+    print("Correct frame alignment:", aligned)
+
+    print("\n===== VERIFICATION =====")
+
+    if (
+        summary is not None
+        and summary["why"] == "end"
+        and summary["samples"] == len(samples)
+        and summary["frames_ok"] == expected_packets + 1
+        and summary["seq_gaps"] == 0
+        and summary["bad_crc"] == 0
+        and summary["bad_len"] == 0
+        and summary["dup"] == 0
+        and summary["uart_errors"] == 0
+        and result["packets_sent"] == expected_packets
+        and result["lost_features"] == 0
+        and result["bad_crc_back"] == 0
+        and features.shape == (expected_frames, 40)
+        and np.all(np.isfinite(features))
+        and aligned
+    ):
+        print("PASS: Full dataset streamed without loss!")
+    else:
+        print("FAIL: Streaming errors detected")
+
+    np.savez(
+        "mission4_full_baseline.npz",
+        features=features,
+        first_sample=result["first_sample"],
+        compute_us=result["compute_us"],
+        lag_s=result["lag_s"]
+    )
+
+    print("\nResults saved: mission4_full_baseline.npz")
 
 finally:
     board.close()
