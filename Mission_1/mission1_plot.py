@@ -1,141 +1,320 @@
-# Project path configuration
-import os
-import sys
+import csv
 from pathlib import Path
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
-os.chdir(Path(__file__).resolve().parent)
-
 import matplotlib.pyplot as plt
+import numpy as np
+
+OUT = Path(__file__).resolve().parent
+
+# Exact CSV files from completed verification runs
+MAIN_CSV = OUT / "mission1_new_results_20261130_003809.csv"
+USB_CSV = OUT / "mission1_usb_unlimited_20261130_005441.csv"
+
+RUN_LABEL = "New Verification Runs - 30 November 2026"
+
+# ==========================================
+# LOAD EXPERIMENTAL DATA
+# ==========================================
+
+with open(MAIN_CSV, newline="") as f:
+    rows = list(csv.DictReader(f))
+
+with open(USB_CSV, newline="") as f:
+    unlimited_rows = list(csv.DictReader(f))
+
+assert len(rows) == 39, "Expected 39 main test results"
+assert len(unlimited_rows) == 3, "Expected 3 unlimited USB results"
+
+print("Main experiment results:", len(rows))
+print("Additional USB results:", len(unlimited_rows))
+
+def select(experiment):
+    return [
+        r for r in rows
+        if r["Experiment"] == experiment
+    ]
+
+def accepted_rate(row):
+    bytes_per_sample = {
+        "i8": 1,
+        "i16": 2,
+        "f32": 4
+    }
+
+    return (
+        int(row["Received Samples"])
+        * bytes_per_sample[row["Format"]]
+        / (float(row["Board Time ms"]) / 1000)
+    )
+
+def save_graph(filename):
+    plt.tight_layout()
+    plt.savefig(OUT / filename, dpi=300)
+    plt.close()
+    print("Saved:", filename)
 
 # ==========================================
 # GRAPH 1: UART Baud Rate vs Throughput
 # ==========================================
 
-baud = [115200, 921600, 2000000]
-theoretical = [11520, 92160, 200000]
-measured = [11524.26, 91912.79, 196109.03]
+data = sorted(
+    select("UART baud comparison"),
+    key=lambda r: int(r["Baud"])
+)
 
-plt.figure(figsize=(8, 5))
+baud = [int(r["Baud"]) for r in data]
+theoretical = [b / 10 for b in baud]
+measured = [float(r["Host Sending B/s"]) for r in data]
 
-plt.plot(baud, theoretical, marker="o", label="Theoretical")
-plt.plot(baud, measured, marker="s", linestyle="--", label="Measured")
+plt.figure(figsize=(9, 5))
 
-plt.xlabel("Baud Rate")
-plt.ylabel("Throughput (B/s)")
-plt.title("UART Baud Rate vs Throughput")
+plt.plot(
+    baud, theoretical,
+    marker="o",
+    label="Theoretical UART 8N1 limit"
+)
+
+plt.plot(
+    baud, measured,
+    marker="s",
+    linestyle="--",
+    label="Measured zero-loss sending rate"
+)
+
+plt.xlabel("UART Baud Rate")
+plt.ylabel("Rate (B/s)")
+plt.title("UART Baud Rate vs Throughput\n" + RUN_LABEL)
+plt.xticks(baud, [str(b) for b in baud])
 plt.legend()
-plt.grid(True)
-plt.ticklabel_format(style="plain", axis="x")
-plt.tight_layout()
-plt.savefig("mission1_uart_throughput.png", dpi=300)
-plt.close()
+plt.grid(alpha=0.3)
+
+save_graph("mission1_uart_throughput.png")
 
 # ==========================================
 # GRAPH 2: Packet Size vs Throughput
 # ==========================================
 
-packet_sizes = ["8", "64", "320", "1024"]
+data = sorted(
+    select("UART packet size"),
+    key=lambda r: int(r["Packet Size"])
+)
 
-throughput = [
-    51166.47,
-    81883.70,
-    90512.82,
-    91912.79
-]
+packet_sizes = [r["Packet Size"] for r in data]
+throughput = [float(r["Host Sending B/s"]) for r in data]
 
-plt.figure(figsize=(8, 5))
+plt.figure(figsize=(9, 5))
 
-plt.bar(packet_sizes, throughput)
+bars = plt.bar(
+    packet_sizes,
+    throughput,
+    color="steelblue"
+)
+
+plt.bar_label(bars, fmt="%.0f", padding=3)
 
 plt.xlabel("Samples per Packet")
-plt.ylabel("Throughput (B/s)")
-plt.title("Packet Size vs Throughput")
+plt.ylabel("Zero-Loss Sending Rate (B/s)")
+plt.title("UART Packet Size vs Throughput\n" + RUN_LABEL)
+plt.ylim(0, max(throughput) * 1.15)
 plt.grid(axis="y", alpha=0.3)
-plt.tight_layout()
-plt.savefig("mission1_packet_size.png", dpi=300)
-plt.close()
+
+save_graph("mission1_packet_size.png")
 
 # ==========================================
-# GRAPH 3: Native USB Throughput
+# GRAPH 3: Native USB Speed Sweep
 # ==========================================
 
-speeds = ["1x", "2x", "4x", "6x", "8x", "Unlimited"]
+data = select("USB speed sweep")
 
-usb_throughput = [
-    31984.54,
-    63943.27,
-    127784.91,
-    191519.03,
-    255180.85,
-    417925.45
+speed_order = ["1", "2", "4", "6", "8", "Unlimited"]
+
+data = sorted(
+    data,
+    key=lambda r: speed_order.index(r["Requested Speed"])
+)
+
+speeds = [
+    r["Requested Speed"] + "x"
+    if r["Requested Speed"] != "Unlimited"
+    else "Unlimited"
+    for r in data
+]
+
+host_rates = [
+    float(r["Host Sending B/s"])
+    for r in data
+]
+
+board_rates = [
+    accepted_rate(r)
+    for r in data
 ]
 
 colors = [
-    "green",
-    "green",
-    "green",
-    "green",
-    "red",
-    "red"
+    "seagreen" if r["Status"] == "PASS"
+    else "indianred"
+    for r in data
 ]
 
-plt.figure(figsize=(8, 5))
+x = np.arange(len(speeds))
+width = 0.36
 
-plt.bar(speeds, usb_throughput, color=colors)
+plt.figure(figsize=(11, 6))
 
-plt.xlabel("Streaming Speed")
-plt.ylabel("Host Sending Rate (B/s)")
-plt.title("Native USB Throughput (Green: Pass, Red: Fail)")
+plt.bar(
+    x - width / 2,
+    host_rates,
+    width,
+    color=colors,
+    label="Host sending rate (green: pass, red: fail)"
+)
+
+plt.bar(
+    x + width / 2,
+    board_rates,
+    width,
+    color="steelblue",
+    label="Board-accepted payload rate"
+)
+
+plt.xticks(x, speeds)
+plt.xlabel("Requested Streaming Speed")
+plt.ylabel("Rate (B/s)")
+plt.title("Native USB Speed Sweep\n" + RUN_LABEL)
+plt.legend()
 plt.grid(axis="y", alpha=0.3)
-plt.tight_layout()
-plt.savefig("mission1_usb_throughput.png", dpi=300)
-plt.close()
 
-print("All three graphs saved successfully!")
+save_graph("mission1_usb_throughput.png")
+
 # ==========================================
-# GRAPH 4: Native USB Baud Rate Comparison
+# GRAPH 4: Native USB Baud Comparison
 # ==========================================
 
-usb_baud = ["115200", "921600", "2000000"]
+reliable = sorted(
+    select("USB nominal baud"),
+    key=lambda r: int(r["Baud"])
+)
 
-usb_reliable = [
-    127759.52,
-    127805.04,
-    127789.01
+unlimited = sorted(
+    unlimited_rows,
+    key=lambda r: int(r["Nominal Baud"])
+)
+
+usb_baud = [r["Baud"] for r in reliable]
+
+reliable_rates = [
+    float(r["Host Sending B/s"])
+    for r in reliable
 ]
 
-usb_unlimited = [
-    505019.42,
-    506566.53,
-    528538.61
+unlimited_host = [
+    float(r["Host Sending B/s"])
+    for r in unlimited
 ]
 
-plt.figure(figsize=(8, 5))
+unlimited_board = [
+    float(r["Accepted Payload B/s"])
+    for r in unlimited
+]
+
+plt.figure(figsize=(10, 6))
 
 plt.plot(
-    usb_baud, usb_reliable,
-    marker="o", color="green",
-    label="4x Streaming (PASS)"
+    usb_baud,
+    reliable_rates,
+    marker="o",
+    color="seagreen",
+    label="4x sending, 320 samples (PASS)"
 )
 
 plt.plot(
-    usb_baud, usb_unlimited,
-    marker="s", color="red",
+    usb_baud,
+    unlimited_host,
+    marker="s",
+    color="indianred",
     linestyle="--",
-    label="Unlimited Sending (FAIL)"
+    label="Unlimited sending, 1024 samples (FAIL)"
+)
+
+plt.plot(
+    usb_baud,
+    unlimited_board,
+    marker="^",
+    color="steelblue",
+    label="Unlimited board-accepted rate (FAIL)"
 )
 
 plt.xlabel("Nominal USB Baud Rate")
-plt.ylabel("Host Sending Rate (B/s)")
-plt.title("Native USB Baud Rate vs Sending Rate")
+plt.ylabel("Rate (B/s)")
+plt.title("Native USB Baud Comparison\n" + RUN_LABEL)
 plt.ylim(bottom=0)
 plt.legend()
-plt.grid(True)
-plt.tight_layout()
+plt.grid(alpha=0.3)
 
-plt.savefig("mission1_usb_baud_comparison.png", dpi=300)
-plt.close()
+save_graph("mission1_usb_baud_comparison.png")
 
-print("USB baud comparison graph saved!")
+# ==========================================
+# GRAPH 5: USB Sample Reception and Loss
+# ==========================================
+
+data = select("USB speed sweep")
+
+data = sorted(
+    data,
+    key=lambda r: speed_order.index(r["Requested Speed"])
+)
+
+received = [
+    int(r["Received Samples"])
+    for r in data
+]
+
+missing = [
+    int(r["Missing Samples"])
+    for r in data
+]
+
+plt.figure(figsize=(10, 6))
+
+plt.bar(
+    speeds,
+    received,
+    color="seagreen",
+    label="Received samples"
+)
+
+plt.bar(
+    speeds,
+    missing,
+    bottom=received,
+    color="indianred",
+    label="Missing samples"
+)
+
+for i, r in enumerate(data):
+    loss = (
+        int(r["Missing Samples"])
+        / int(r["Expected Samples"])
+        * 100
+    )
+
+    plt.text(
+        i,
+        81500,
+        f"{loss:.2f}% loss",
+        ha="center",
+        fontsize=9
+    )
+
+plt.ylim(0, 95000)
+plt.xlabel("Requested Streaming Speed")
+plt.ylabel("Number of Samples")
+plt.title("Native USB Sample Reception and Loss\n" + RUN_LABEL)
+plt.legend()
+plt.grid(axis="y", alpha=0.3)
+
+save_graph("mission1_usb_sample_loss.png")
+
+print("\n===== ALL FIVE GRAPHS GENERATED =====")
+print("Source:", MAIN_CSV.name)
+print("Source:", USB_CSV.name)
+print("No experimental measurements are hardcoded.")

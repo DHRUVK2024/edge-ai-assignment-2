@@ -33,7 +33,7 @@ for baud in BAUD_RATES:
             feat=False,
             store="none",
             speed=4.0,
-samples_per_packet=320
+            samples_per_packet=320
         )
 
         summary = result["board"]

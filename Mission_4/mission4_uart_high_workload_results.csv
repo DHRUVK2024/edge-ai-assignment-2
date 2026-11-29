@@ -1,0 +1,2 @@
+Port,Baud,Window Samples,Hop Samples,Requested Speed,Packet Size,Expected Packets,Packets Sent,Frames OK,Samples Received,Sequence Gaps,Bad CRC,Bad Length,Duplicates,UART Errors,Board End Reason,Expected Features,Received Features,Lost Features,Return CRC Errors,Host Sending Rate B/s,Host Sending Speed,Average Compute ms,Maximum Compute ms,Correct Alignment,Status
+COM11,2000000,480,160,Unlimited,320,250,250,151,48320,98,34,0,0,272,timeout,498,292,206,0,180120.91066430142,5.628778458259419,1.743054794520548,1.978,False,FAIL

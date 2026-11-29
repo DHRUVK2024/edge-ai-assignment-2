@@ -1,0 +1,4 @@
+Run Type,Nominal Baud,Packet Size,Requested Speed,Expected Samples,Received Samples,Missing Samples,Sample Loss Percent,Expected Packets,Packets Sent,Frames OK,Host Sending Seconds,Host Sending B/s,Board Time ms,Accepted Payload B/s,Bad CRC,Bad Length,Sequence Gaps,Duplicates,UART Errors,Return CRC Errors,End Reason,Status
+NEW VERIFICATION RUN,115200,1024,Unlimited,80000,19456,60544,75.68,79,79,19,0.31273270000019693,511619.02800666273,237,164185.65400843884,20,0,0,0,0,0,timeout,FAIL
+NEW VERIFICATION RUN,921600,1024,Unlimited,80000,18432,61568,76.96,79,79,18,0.30220050000025367,529449.8189111722,227,162396.4757709251,20,0,0,0,0,0,timeout,FAIL
+NEW VERIFICATION RUN,2000000,1024,Unlimited,80000,18432,61568,76.96,79,79,18,0.3015711999996711,530554.64182314,227,162396.4757709251,20,0,0,0,0,0,timeout,FAIL
