@@ -1,3 +1,4 @@
+
 # Project path configuration
 import os
 import sys
@@ -35,7 +36,7 @@ print("8 kHz filtered samples:", len(audio_8k_filtered))
 freq_48k = np.fft.rfftfreq(len(audio_48k), d=1/48000)
 freq_8k = np.fft.rfftfreq(len(audio_8k), d=1/8000)
 
-# Calculate FFT magnitude
+# Calculate linear FFT magnitude
 fft_48k = np.abs(np.fft.rfft(audio_48k)) / len(audio_48k)
 
 fft_8k = np.abs(np.fft.rfft(audio_8k)) / len(audio_8k)
@@ -45,32 +46,59 @@ fft_8k_filtered = (
     / len(audio_8k_filtered)
 )
 
+# Convert magnitude to decibels
+epsilon = 1e-12
+
+db_48k = 20 * np.log10(np.maximum(fft_48k, epsilon))
+
+db_8k = 20 * np.log10(np.maximum(fft_8k, epsilon))
+
+db_8k_filtered = 20 * np.log10(
+    np.maximum(fft_8k_filtered, epsilon)
+)
+
+# Common y-axis limits
+y_min = min(
+    db_48k.min(),
+    db_8k.min(),
+    db_8k_filtered.min()
+)
+
+y_max = max(
+    db_48k.max(),
+    db_8k.max(),
+    db_8k_filtered.max()
+) + 5
+
 # Graph 1: Original 48 kHz audio
 plt.figure(figsize=(10, 4))
-plt.plot(freq_48k, fft_48k)
+plt.plot(freq_48k, db_48k)
 plt.xlabel("Frequency (Hz)")
-plt.ylabel("Magnitude")
+plt.ylabel("Magnitude (dB, ref. 1)")
 plt.title("48 kHz - Original Silence Clip")
+plt.ylim(y_min, y_max)
 plt.grid(True)
 plt.tight_layout()
 plt.savefig("mission2_original_48k.png", dpi=300)
 
 # Graph 2: Without anti-aliasing
 plt.figure(figsize=(10, 4))
-plt.plot(freq_8k, fft_8k)
+plt.plot(freq_8k, db_8k)
 plt.xlabel("Frequency (Hz)")
-plt.ylabel("Magnitude")
+plt.ylabel("Magnitude (dB, ref. 1)")
 plt.title("8 kHz - Without Anti-Aliasing")
+plt.ylim(y_min, y_max)
 plt.grid(True)
 plt.tight_layout()
 plt.savefig("mission2_without_antialiasing.png", dpi=300)
 
 # Graph 3: With anti-aliasing
 plt.figure(figsize=(10, 4))
-plt.plot(freq_8k, fft_8k_filtered)
+plt.plot(freq_8k, db_8k_filtered)
 plt.xlabel("Frequency (Hz)")
-plt.ylabel("Magnitude")
+plt.ylabel("Magnitude (dB, ref. 1)")
 plt.title("8 kHz - With Anti-Aliasing")
+plt.ylim(y_min, y_max)
 plt.grid(True)
 plt.tight_layout()
 plt.savefig("mission2_with_antialiasing.png", dpi=300)
@@ -95,7 +123,9 @@ print("Alias magnitude after filtering:", after)
 
 # Calculate predicted alias frequency
 original_frequency = freq_48k[peak_48k]
-predicted_alias = abs(8000 - original_frequency)
+predicted_alias = abs(
+    (original_frequency + 4000) % 8000 - 4000
+)
 
 print("Predicted alias frequency:", predicted_alias, "Hz")
 
@@ -105,6 +135,21 @@ reduction = (1 - after / before) * 100
 print("Alias magnitude reduction:",
       f"{reduction:.2f}%")
 
-print("\nSUCCESS: All three graphs saved!")
+# Calculate magnitude in dB
+before_db = 20 * np.log10(max(before, epsilon))
+after_db = 20 * np.log10(max(after, epsilon))
+
+suppression_db = before_db - after_db
+
+print("Alias magnitude before filtering (dB):",
+      f"{before_db:.2f}")
+
+print("Alias magnitude after filtering (dB):",
+      f"{after_db:.2f}")
+
+print("Alias suppression:",
+      f"{suppression_db:.2f} dB")
+
+print("\nSUCCESS: All three dB graphs saved!")
 
 plt.show()
