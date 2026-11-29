@@ -31,18 +31,13 @@ final_features = features[valid]
 final_indices = first_sample[valid]
 final_clip_ids = clip_ids[valid]
 
-# Assign class labels
-classes = [
-    "on",
-    "off",
-    "stop",
-    "go",
-    "_unknown",
-    "_silence"
-]
+# Assign labels directly from clip metadata
+label_map = dict(clips)
+
+classes = list(dict.fromkeys(label_map.values()))
 
 labels = np.array([
-    classes[clip_id // 24]
+    label_map[int(clip_id)]
     for clip_id in final_clip_ids
 ])
 

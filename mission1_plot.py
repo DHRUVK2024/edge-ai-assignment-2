@@ -85,3 +85,48 @@ plt.savefig("mission1_usb_throughput.png", dpi=300)
 plt.close()
 
 print("All three graphs saved successfully!")
+# ==========================================
+# GRAPH 4: Native USB Baud Rate Comparison
+# ==========================================
+
+usb_baud = ["115200", "921600", "2000000"]
+
+usb_reliable = [
+    127759.52,
+    127805.04,
+    127789.01
+]
+
+usb_unlimited = [
+    505019.42,
+    506566.53,
+    528538.61
+]
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(
+    usb_baud, usb_reliable,
+    marker="o", color="green",
+    label="4x Streaming (PASS)"
+)
+
+plt.plot(
+    usb_baud, usb_unlimited,
+    marker="s", color="red",
+    linestyle="--",
+    label="Unlimited Sending (FAIL)"
+)
+
+plt.xlabel("Nominal USB Baud Rate")
+plt.ylabel("Host Sending Rate (B/s)")
+plt.title("Native USB Baud Rate vs Sending Rate")
+plt.ylim(bottom=0)
+plt.legend()
+plt.grid(True)
+plt.tight_layout()
+
+plt.savefig("mission1_usb_baud_comparison.png", dpi=300)
+plt.close()
+
+print("USB baud comparison graph saved!")

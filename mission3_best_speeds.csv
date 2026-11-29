@@ -1,0 +1,5 @@
+Port,Baud,Features,Requested Speed,Host Sending Rate (B/s),Actual Speed,Expected Features,Received Features,Status
+COM11,921600,OFF,4x,90273.0,2.82,0,0,PASS
+COM11,921600,ON,Unlimited,90520.27,2.83,249,249,PASS
+COM12,921600,OFF,7x,223167.24,6.97,0,0,PASS
+COM12,921600,ON,5x,159693.26,4.99,249,249,PASS
