@@ -10,7 +10,7 @@ The laptop simulates the doorbell microphone by streaming 144 audio clips to the
 
 | What | Where |
 |---|---|
-| Mission records, commitment memo, LLM log and team reflection | [`TEAM8_REPORT.pdf`](Documentation/TEAM8_REPORT.pdf) |
+| Mission records, commitment memo, LLM log and team reflection | [`TEAM8_REPORT.pdf`](Documentation/Team_08_Final_Report.pdf) |
 | Board firmware | [`doorbell_board_starter/`](doorbell_board_starter/) (`.ino`, `features.h`, `partitions.csv`) |
 | Labelled dataset | [`mission4_labelled_dataset.npz`](Mission_4/mission4_labelled_dataset.npz) (7,056 x 40 features) |
 | Data card | [`Data_card.md`](Data_card.md) |
